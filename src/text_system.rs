@@ -6,7 +6,7 @@ pub fn text_system(
     object_info: Res<SelectedObjectInformation>,
     roots: Query<Entity, With<ObjectTextRoot>>,
 ) {
-    // Despawn the one container. Despawn recurses in bevy 0.16+, so the lines go with it.
+    // Despawn recurses, so dropping the container drops every line with it.
     for root in roots.iter() {
         commands.entity(root).despawn();
     }
@@ -18,9 +18,8 @@ pub fn text_system(
 /// The caller supplies the whole Node, because the two users anchor from opposite edges:
 /// the info panel measures from the top, the hover text from the bottom.
 ///
-/// TextFont's `font` field is the FontSource enum, and its generated template accepts
-/// neither a path string nor a FontSource value, so TextFont is built through the
-/// template() escape hatch rather than bsn! struct syntax.
+/// TextFont's `font` field is the FontSource enum, whose generated template accepts neither
+/// a path string nor a FontSource value, so template() builds the component directly.
 pub fn text_line(text: String, font: Handle<Font>, font_size: FontSize, node: Node) -> impl Scene {
     let layout = TextLayout::justify(Justify::Left);
     bsn! {
@@ -35,10 +34,9 @@ pub fn text_line(text: String, font: Handle<Font>, font_size: FontSize, node: No
     }
 }
 
-/// Hover text, anchored to the bottom left. The container is full width so children size
-/// to content instead of wrapping, and zero height anchored at the bottom so `bottom: 45px`
-/// on a child still measures from the viewport bottom the way it did when each line was
-/// its own root node.
+/// Hover text, anchored to the bottom left. The container is full width so children size to
+/// content without wrapping, and zero height pinned to the bottom so a child's
+/// `bottom: 45px` measures from the viewport bottom.
 fn object_text_scene(lines: Vec<String>, font: Handle<Font>) -> impl Scene {
     let children: Vec<_> = lines
         .into_iter()

@@ -18,8 +18,8 @@ impl Plugin for GameUiPlugin {
             Update,
             (
                 game_ui_click,
-                // Reacts to the menu changing instead of game_ui_click rebuilding the bar
-                // by hand, which is what let the direct start_game_ui call go away.
+                icon_bar_click,
+                // Relabels the bar whenever the menu changes.
                 update_game_ui
                 .run_if(bevy::ecs::schedule::common_conditions::resource_changed::<MenuState>),
             ).run_if(in_state(GameState::InGame))
@@ -57,8 +57,9 @@ pub fn initialize_game_ui(
     ))
     .with_children(|parent| {
         // Add Icon
-        for i in 0..6 {
+        for i in 0..ICON_ACTIONS.len() {
             parent.spawn((
+                Button,
                 ImageNode::new(asset_server.load(format!("i-{}.png",i))),
                 Node {
                     position_type: PositionType::Absolute,
@@ -68,14 +69,59 @@ pub fn initialize_game_ui(
                     height: Val::Px(32.0),
                     ..default()
                 },
+                IconSlot(i),
             ));
         }
     });
 }
 
-/// Which slot along the bar a button occupies. Its screen position never changes, only
-/// its label and visibility, so `game_ui_click`'s `(cursor.x - 100) / 100` index maths
-/// keeps lining up with the same buttons it always did.
+/// Which icon in the bottom bar this is. Order is fixed by the assets:
+/// i-0 question mark, i-1 axe, i-2 wand, i-3 curved arrow, i-4 leaf, i-5 boots, i-6 save disk.
+#[derive(Component)]
+pub struct IconSlot(pub usize);
+
+/// What each icon selects. `None` is a drawn placeholder that does nothing when clicked:
+/// the question mark and the save disk have no implementation behind them.
+const ICON_ACTIONS: [Option<SelectableType>; 7] = [
+    None,                               // i-0 question mark
+    Some(SelectableType::Choppable),    // i-1 axe
+    Some(SelectableType::Zoning),       // i-2 wand
+    Some(SelectableType::Unzoning),     // i-3 curved arrow
+    Some(SelectableType::Foragable),    // i-4 leaf
+    Some(SelectableType::Carryable),    // i-5 boots
+    None,                               // i-6 save disk
+];
+
+/// Tint multiplied into each icon image. The icon art is opaque, so the tint has to be on
+/// the image itself; a node background would sit behind it and never show.
+const ICON_NORMAL: Color = Color::WHITE;
+const ICON_HOVERED: Color = Color::srgb(0.70, 0.70, 0.70);
+const ICON_PRESSED: Color = Color::srgb(0.40, 0.85, 0.40);
+
+/// Sets the selection mode for the icon bar and owns the icons' tint.
+/// `button_system` is gated on `GameState::MainMenu`, so it never sees these.
+pub fn icon_bar_click(
+    mut icons: Query<(&Interaction, &IconSlot, &mut ImageNode), Changed<Interaction>>,
+    mut dragging: ResMut<Dragging>,
+) {
+    for (interaction, slot, mut image) in icons.iter_mut() {
+        image.color = match *interaction {
+            Interaction::Pressed => ICON_PRESSED,
+            Interaction::Hovered => ICON_HOVERED,
+            Interaction::None => ICON_NORMAL,
+        };
+        if *interaction != Interaction::Pressed {
+            continue;
+        }
+        if let Some(Some(action)) = ICON_ACTIONS.get(slot.0) {
+            dragging.looking_for = *action;
+        }
+    }
+}
+
+/// Which slot along the bar a button occupies. A slot's screen position is fixed; only its
+/// label and visibility change, which is what `game_ui_click`'s `(cursor.x - 100) / 100`
+/// index maths relies on.
 #[derive(Component)]
 pub struct ButtonSlot(pub usize);
 
@@ -93,13 +139,12 @@ const MENU_LABELS: [&[&str]; 5] = [
 const BUTTON_SLOTS: usize = 7;
 
 fn menu_labels(state: &MenuStates) -> &'static [&'static str] {
-    // Falls back to Home rather than mutating MenuState, which is what the old
-    // out-of-range guard did.
+    // An out-of-range index falls back to Home, so this never needs to write to MenuState.
     MENU_LABELS.get(state.to_index()).copied().unwrap_or(MENU_LABELS[0])
 }
 
-/// Spawns the button bar exactly once. Buttons are never despawned after this, so their
-/// `Interaction` state survives menu switches.
+/// Spawns the button bar exactly once. Buttons are never despawned, so their `Interaction`
+/// state survives menu switches.
 pub fn start_game_ui(
     mut commands: Commands,
     font: Res<MyFont>,
@@ -145,8 +190,7 @@ pub fn start_game_ui(
     }
 }
 
-/// Relabels the existing buttons when the menu changes. Slots past the end of the current
-/// menu are hidden rather than despawned.
+/// Relabels the buttons for the current menu. Slots past the end of that menu are hidden.
 pub fn update_game_ui(
     menu_state: Res<MenuState>,
     mut buttons: Query<(&ButtonSlot, &mut Visibility, &Children), With<InGameButton>>,

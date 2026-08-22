@@ -24,8 +24,7 @@ pub fn show_info_panel(
     object_info: Res<InfoPanelInformation>,
     roots: Query<Entity, With<InfoPanelRoot>>,
 ) {
-    // Despawn the one container. Despawn recurses in bevy 0.16+, so the lines go with
-    // it and there is no surplus to reconcile and nothing left orphaned.
+    // Despawn recurses, so dropping the container drops every line with it.
     for root in roots.iter() {
         commands.entity(root).despawn();
     }
@@ -52,19 +51,16 @@ fn info_line(text: String, font: Handle<Font>, font_size: FontSize, top: f32) ->
     )
 }
 
-/// The whole panel: a zero-sized container at the origin so the absolutely positioned
-/// children land at exactly the same screen coordinates they did when they were roots.
-/// 20px on the body lines is bevy 0.19's TextFont default made explicit, so this
-/// renders identically to the version that inherited it.
+/// The whole panel: a container at the origin holding the header and one line per entry.
+/// Body lines pin their size to 20px so the TextFont default cannot resize them.
 fn info_panel_scene(name: String, lines: Vec<String>, font: Handle<Font>) -> impl Scene {
     let mut children = vec![info_line(name, font.clone(), FontSize::Px(24.0), 15.0)];
     children.extend(lines.into_iter().enumerate().map(|(i, line)| {
         info_line(line, font.clone(), FontSize::Px(20.0), 45.0 + (i as f32 * 20.0))
     }));
     // Full width so the absolutely positioned children resolve their width against the
-    // viewport and size to content instead of wrapping, which is what they did back when
-    // each line was its own root node. Zero height so this container cannot sit over the
-    // button bar and swallow its Interaction.
+    // viewport and size to content without wrapping. Zero height so this container cannot
+    // sit over the button bar and swallow its Interaction.
     let root = Node {
         position_type: PositionType::Absolute,
         top: Val::Px(0.0),
@@ -86,9 +82,8 @@ pub fn info_system(
     mut info_panel: ResMut<InfoPanelInformation>,
 ) {
     if let Some((_, position, brain, physical_body, has_name)) = people.iter_mut().last() {
-        // Build the new values first, then only write through ResMut when something
-        // actually differs. Writing unconditionally marks the resource changed every
-        // frame, which defeats the resource_changed run condition on show_info_panel.
+        // Build the new values first and only write through ResMut when something differs.
+        // Any write marks the resource changed, which is what gates show_info_panel.
         let new_name = match has_name {
             Some(has_name) => has_name.name.clone(),
             None => String::from(""),

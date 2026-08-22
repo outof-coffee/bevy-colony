@@ -1,8 +1,8 @@
 use crate::prelude::*;
 
-/// Writes the rotating status text into the label `names_system` already attached to each
-/// unit. It no longer despawns or spawns anything: the label is owned by `names_system` and
-/// lives as long as its unit, so this only mutates the `Text2d` it finds.
+/// Writes the rotating status text into the label `names_system` attaches to each unit.
+/// That label is owned there and lives as long as its unit, so this only mutates the
+/// `Text2d` it finds.
 pub fn status_display_system (
     mut query: Query<(Entity, &HasName, &mut PhysicalBody, &Brain)>,
     mut labels: Query<(&ChildOf, &mut Text2d), With<TextName>>,
@@ -46,7 +46,7 @@ pub fn status_display_system (
         wanted.insert(entity, chosen_text);
     }
 
-    // NOW SHOW THE TEXT, by mutating the existing label rather than replacing it.
+    // NOW SHOW THE TEXT
     for (child_of, mut text) in labels.iter_mut() {
         if let Some(chosen_text) = wanted.get(&child_of.parent()) {
             if text.0 != *chosen_text {
