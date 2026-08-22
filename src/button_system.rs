@@ -35,21 +35,19 @@ fn button_system(
     mut nextstate: ResMut<NextState<GameState>>,
 ) {
     for (interaction, mut color, children) in &mut interaction_query {
-        let mut text = text_query.get_mut(children[0]).unwrap();
-        match *interaction {
-            Interaction::Pressed => {
-                **text = "Press".to_string();
-                *color = PRESSED_BUTTON.into();
-                nextstate.set(GameState::InGame);
-            }
-            Interaction::Hovered => {
-                **text = "Hover".to_string();
-                *color = HOVERED_BUTTON.into();
-            }
-            Interaction::None => {
-                **text = "Button".to_string();
-                *color = NORMAL_BUTTON.into();
-            }
+        let (label, new_color) = match *interaction {
+            Interaction::Pressed => ("Press", PRESSED_BUTTON),
+            Interaction::Hovered => ("Hover", HOVERED_BUTTON),
+            Interaction::None => ("Button", NORMAL_BUTTON),
+        };
+        *color = new_color.into();
+        if *interaction == Interaction::Pressed {
+            nextstate.set(GameState::InGame);
+        }
+        // Not every button has a label child. The icon bar buttons have none, and
+        // indexing children[0] here would panic on any such button.
+        if let Some(mut text) = children.first().and_then(|child| text_query.get_mut(*child).ok()) {
+            **text = label.to_string();
         }
     }
 }

@@ -64,31 +64,8 @@ pub fn mouse_click_input(
         let wc = window.cursor_position();
         if let Some(wc) = wc {
             let y = window.height() - wc.y;
-            // ?, Chop, Wand, Arrow, Leaf, Legs
-            if y < 32.0 {
-                if (0..32).contains(&(wc.x as i32)) {
-                    dragging.looking_for = SelectableType::Foragable;
-                }
-                if (32..64).contains(&(wc.x as i32)) {
-                    dragging.looking_for = SelectableType::Choppable;
-                }
-                if (64..96).contains(&(wc.x as i32)) {
-                    dragging.looking_for = SelectableType::Unselecting;
-                }
-                if (96..128).contains(&(wc.x as i32)) {
-                    dragging.looking_for = SelectableType::Zoning;
-                }
-                if (128..160).contains(&(wc.x as i32)) {
-                    dragging.looking_for = SelectableType::Unzoning;
-                }
-                if (160..192).contains(&(wc.x as i32)) {
-                    dragging.looking_for = SelectableType::Unselecting;
-                }
-                if (192..224).contains(&(wc.x as i32)) {
-                    dragging.looking_for = SelectableType::Unselecting;
-                }
-                return;
-            }
+            // Keep world clicks out of the bottom UI strip. The icon bar and the button
+            // row handle their own clicks through Interaction.
             if y < 164.0 { return; }
         }
         if let Some(screen_pos) = window.cursor_position() {
