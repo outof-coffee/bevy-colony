@@ -31,7 +31,7 @@ pub fn task_system_zone(
                     }
                     ZoneType::Construction => {
                         spawn_building(&mut commands, targetable_position, &sprite_sheet, zone);
-                        commands.entity(targetable_entity).despawn_recursive();
+                        commands.entity(targetable_entity).despawn();
                     }
                     _ => {}
                 }
@@ -62,17 +62,17 @@ fn spawn_plant(
     zone: &Zone,
 ) {
     // commands.entity(foragable_entity).remove::<Foragable>();
-    let sprite =  TextureAtlasSprite::new(zone.item_type.sprite_index());
-    commands.spawn(SpriteSheetBundle {
-        sprite,
-        texture_atlas: sprite_sheet.0.clone(),
-        transform: Transform::from_xyz(
+    commands.spawn((
+        Sprite::from_atlas_image(
+            sprite_sheet.image.clone(),
+            TextureAtlas { layout: sprite_sheet.layout.clone(), index: zone.item_type.sprite_index() },
+        ),
+        Transform::from_xyz(
             position.x as f32 * TILE_SIZE,
             position.y as f32 * TILE_SIZE,
             position.z as f32 * TILE_SIZE,
         ),
-        ..default()
-    })
+    ))
     .insert(*position)
     .insert(position.to_transform_layer(0.5))
     .insert(Plant { growth: 0.4, plant_type: zone.item_type })
@@ -87,17 +87,17 @@ fn spawn_building(
     zone: &Zone,
 ) {
     // commands.entity(foragable_entity).remove::<Foragable>();
-    let sprite =  TextureAtlasSprite::new(zone.item_type.sprite_index());
-    commands.spawn(SpriteSheetBundle {
-        sprite,
-        texture_atlas: sprite_sheet.0.clone(),
-        transform: Transform::from_xyz(
+    commands.spawn((
+        Sprite::from_atlas_image(
+            sprite_sheet.image.clone(),
+            TextureAtlas { layout: sprite_sheet.layout.clone(), index: zone.item_type.sprite_index() },
+        ),
+        Transform::from_xyz(
             position.x as f32 * TILE_SIZE,
             position.y as f32 * TILE_SIZE,
             position.z as f32 * TILE_SIZE,
         ),
-        ..default()
-    })
+    ))
     .insert(*position)
     .insert(position.to_transform_layer(0.5))
     .insert(Object { itemtype: zone.item_type, under_construction: false, ..default() })

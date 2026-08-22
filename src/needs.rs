@@ -8,7 +8,7 @@ impl Plugin for NeedsPlugin {
         app.add_systems(
             Update,
             needs_status_system
-            .run_if(bevy::time::common_conditions::on_timer(bevy::utils::Duration::from_secs_f32(2.0)))
+            .run_if(bevy::time::common_conditions::on_timer(std::time::Duration::from_secs_f32(2.0)))
             .run_if(in_state(GameState::InGame))
         )
         ;
@@ -40,5 +40,5 @@ pub fn needs_status_system(
     }
 }
 
-#[derive(Event)]
+#[derive(Message)]
 pub struct FoodNotifEvent;

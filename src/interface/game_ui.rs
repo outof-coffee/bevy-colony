@@ -16,7 +16,13 @@ impl Plugin for GameUiPlugin {
         )
         .add_systems(
             Update,
-            game_ui_click.run_if(in_state(GameState::InGame))
+            (
+                game_ui_click,
+                // Reacts to the menu changing instead of game_ui_click rebuilding the bar
+                // by hand, which is what let the direct start_game_ui call go away.
+                update_game_ui
+                .run_if(bevy::ecs::schedule::common_conditions::resource_changed::<MenuState>),
+            ).run_if(in_state(GameState::InGame))
         )
         // .add_startup_system(initialize_game_ui)
         // .add_system_set(
@@ -36,9 +42,8 @@ pub fn initialize_game_ui(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
 ) {
-    let _sprite =  TextureAtlasSprite::new(190);
-    commands.spawn(NodeBundle {
-        style: Style {
+    commands.spawn((
+        Node {
             position_type: PositionType::Absolute,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
@@ -48,14 +53,14 @@ pub fn initialize_game_ui(
             height: Val::Px(32.0),
             ..Default::default()
         },
-        background_color: Color::rgba(0.65, 0.65, 0.65, 0.65).into(),
-        ..Default::default()
-    })
+        BackgroundColor(Color::srgba(0.65, 0.65, 0.65, 0.65)),
+    ))
     .with_children(|parent| {
         // Add Icon
         for i in 0..6 {
-            parent.spawn(ImageBundle {
-                style: Style {
+            parent.spawn((
+                ImageNode::new(asset_server.load(format!("i-{}.png",i))),
+                Node {
                     position_type: PositionType::Absolute,
                     left: Val::Px(32.0 * i as f32),
                     top: Val::Px(0.0),
@@ -63,71 +68,58 @@ pub fn initialize_game_ui(
                     height: Val::Px(32.0),
                     ..default()
                 },
-                image: asset_server.load(format!("i-{}.png",i)).into(),
-                ..default()
-            });
+            ));
         }
     });
 }
 
+/// Which slot along the bar a button occupies. Its screen position never changes, only
+/// its label and visibility, so `game_ui_click`'s `(cursor.x - 100) / 100` index maths
+/// keeps lining up with the same buttons it always did.
+#[derive(Component)]
+pub struct ButtonSlot(pub usize);
+
+/// Label sets per menu. Index order matches `MenuStates::to_index()`:
+/// Home 0, Tasks 1, Farm 2, Zone 3, Build 4.
+const MENU_LABELS: [&[&str]; 5] = [
+    &["TASKS", "FARM", "BUILD", "ZONE"],
+    &["BACK", "CLEAR", "CHOP", "FORAGE", "CARRY", "HUNT", "MINE"],
+    &["BACK", "NOTHING", "CABBAGE", "PINE", "OAK", "CEDAR"],
+    &["BACK", "NOTHING", "FISHING", "STORAGE", "MEETING", "AVOID"],
+    &["BACK", "NOTHING", "WALL", "BED", "TABLE", "CHAIR"],
+];
+
+/// The widest menu decides how many button entities exist.
+const BUTTON_SLOTS: usize = 7;
+
+fn menu_labels(state: &MenuStates) -> &'static [&'static str] {
+    // Falls back to Home rather than mutating MenuState, which is what the old
+    // out-of-range guard did.
+    MENU_LABELS.get(state.to_index()).copied().unwrap_or(MENU_LABELS[0])
+}
+
+/// Spawns the button bar exactly once. Buttons are never despawned after this, so their
+/// `Interaction` state survives menu switches.
 pub fn start_game_ui(
     mut commands: Commands,
     font: Res<MyFont>,
-    mut menu_state: ResMut<MenuState>,
-    game_buttons: Query<Entity, With<InGameButton>>,
+    menu_state: Res<MenuState>,
+    existing: Query<Entity, With<InGameButton>>,
 ) {
-    let text_style = TextStyle {
-        font: font.0.clone(),
-        font_size: 18.0,
-        color: Color::WHITE,
-    };
-    let buttons = [vec![
-        "TASKS",
-        "FARM",
-        "BUILD",
-        "ZONE",
-    ],vec![ // tasks
-        "BACK",
-        "CLEAR",
-        "CHOP",
-        "FORAGE",
-        "CARRY",
-        "HUNT",
-        "MINE",
-    ],vec![ // farm
-        "BACK",
-        "NOTHING",
-        "CABBAGE",
-        "PINE",
-        "OAK",
-        "CEDAR",
-    ],vec![ // zone
-        "BACK",
-        "NOTHING",
-        "FISHING",
-        "STORAGE",
-        "MEETING",
-        "AVOID",
-    ],vec![ // build
-        "BACK",
-        "NOTHING",
-        "WALL",
-        "BED",
-        "TABLE",
-        "CHAIR",
-    ],
-    ]
-    ;
-    for button in game_buttons.iter() {
-        commands.entity(button).despawn_recursive();
+    if !existing.is_empty() {
+        return;
     }
-    //println!("BUTTON: {:?}", buttons[menu_state.i]);
-    if (buttons.len()-1) < menu_state.state.to_index() {
-        menu_state.state = MenuStates::Home;
-    }
-    for (i, button_text) in buttons[menu_state.state.to_index()].iter().enumerate() {
-        commands.spawn((ButtonBundle {
-            style: Style {
+    let labels = menu_labels(&menu_state.state);
+    for i in 0..BUTTON_SLOTS {
+        let label = labels.get(i).copied().unwrap_or("");
+        let visibility = if i < labels.len() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        commands.spawn((
+            Button,
+            Node {
                 position_type: PositionType::Absolute,
                 left: Val::Px(100.0 + 100.0 * i as f32),
                 bottom: Val::Px(30.0),
@@ -137,30 +129,62 @@ pub fn start_game_ui(
                 height: Val::Px(64.0),
                 ..default()
             },
-            background_color: Color::rgba(0.65, 0.65, 0.85, 0.65).into(),
-            ..default()
-        },InGameButton)).with_children(|parent| {
-            parent.spawn(TextBundle {
-                text: Text::from_section(button_text.to_owned(), text_style.clone() )
-                .with_alignment(TextAlignment::Center),
-                ..default()
-            });
+            BackgroundColor(Color::srgba(0.65, 0.65, 0.85, 0.65)),
+            InGameButton,
+            ButtonSlot(i),
+            visibility,
+        )).with_children(|parent| {
+            parent.spawn((
+                Text::new(label),
+                TextFont { font: font.0.clone().into(), font_size: FontSize::Px(18.0), ..default() },
+                TextColor(Color::WHITE),
+                TextLayout::justify(Justify::Center),
+            ));
         })
         ;
     }
 }
 
+/// Relabels the existing buttons when the menu changes. Slots past the end of the current
+/// menu are hidden rather than despawned.
+pub fn update_game_ui(
+    menu_state: Res<MenuState>,
+    mut buttons: Query<(&ButtonSlot, &mut Visibility, &Children), With<InGameButton>>,
+    mut texts: Query<&mut Text>,
+) {
+    let labels = menu_labels(&menu_state.state);
+    for (slot, mut visibility, children) in buttons.iter_mut() {
+        match labels.get(slot.0) {
+            Some(label) => {
+                if *visibility != Visibility::Inherited {
+                    *visibility = Visibility::Inherited;
+                }
+                if let Some(child) = children.first() {
+                    if let Ok(mut text) = texts.get_mut(*child) {
+                        let want = label.to_string();
+                        if **text != want {
+                            **text = want;
+                        }
+                    }
+                }
+            }
+            None => {
+                if *visibility != Visibility::Hidden {
+                    *visibility = Visibility::Hidden;
+                }
+            }
+        }
+    }
+}
+
 pub fn game_ui_click(
-    commands: Commands,
-    mouse_button_input: Res<Input<MouseButton>>,
+    mouse_button_input: Res<ButtonInput<MouseButton>>,
     mut windows: Query<&mut Window>,
     mut menu_state: ResMut<MenuState>,
-    font: Res<MyFont>,
-    game_buttons: Query<Entity, With<InGameButton>>,
     mut dragging: ResMut<Dragging>,
 ) {
     if mouse_button_input.just_pressed(MouseButton::Left) {
-        let window = windows.single_mut();
+        let window = windows.single_mut().unwrap();
         let wc = window.cursor_position();
         if let Some(wc) = wc {
             let y = window.height() - wc.y;
@@ -268,7 +292,8 @@ pub fn game_ui_click(
                         }
                     }
                 }
-                start_game_ui(commands, font, menu_state, game_buttons);
+                // The bar relabels itself: mutating menu_state above trips the
+                // resource_changed condition on update_game_ui.
             }
         }
     }

@@ -7,7 +7,10 @@ pub struct TileHash {
 
 
 #[derive(Resource)]
-pub struct SpriteSheet(pub Handle<TextureAtlas>);
+pub struct SpriteSheet {
+    pub image: Handle<Image>,
+    pub layout: Handle<TextureAtlasLayout>,
+}
 
 #[derive(Resource)]
 pub struct Biome {

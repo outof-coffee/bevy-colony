@@ -51,7 +51,6 @@ fn spawn_tile(
     tile_type: TileType,
     sprite_sheet: &SpriteSheet,
 ) {
-    let sprite =  TextureAtlasSprite::new(tile_type.sprite_index());
     // sprite.color = Color::rgb(0.5, 0.5, 0.5);
     // sprite.custom_size = Some(Vec2::new(TILE_SIZE, TILE_SIZE));//Some(Vec2::splat(1.0));
         // commands.spawn(SpriteBundle {
@@ -62,16 +61,17 @@ fn spawn_tile(
         //     },
         //     ..default()
         // })
-    commands.spawn(SpriteSheetBundle {
-            sprite,
-            texture_atlas: sprite_sheet.0.clone(),
-            transform: Transform::from_xyz(
+    commands.spawn((
+            Sprite::from_atlas_image(
+                sprite_sheet.image.clone(),
+                TextureAtlas { layout: sprite_sheet.layout.clone(), index: tile_type.sprite_index() },
+            ),
+            Transform::from_xyz(
                 position.x as f32 * TILE_SIZE,
                 position.y as f32 * TILE_SIZE,
                 position.z as f32 * TILE_SIZE,
             ),
-            ..Default::default()
-        })
+        ))
         .insert(MapTile)
         .insert(position)
         .insert(tile_type)

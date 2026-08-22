@@ -7,7 +7,7 @@ pub struct ClickPlugin;
 impl Plugin for ClickPlugin {
     fn build(&self, app: &mut App) {
         app
-        .add_event::<ObjectFinderEvent>()
+        .add_message::<ObjectFinderEvent>()
         .add_systems(
             Update,
             ( mouse_click_input.run_if(in_state(GameState::InGame)),
@@ -50,16 +50,16 @@ impl Plugin for ClickPlugin {
 }
 
 pub fn mouse_click_input(
-    mouse_button_input: Res<Input<MouseButton>>,
+    mouse_button_input: Res<ButtonInput<MouseButton>>,
     windows: Query<&mut Window>,
     q_camera: Query<(&Camera, &GlobalTransform)>,
-    mut event: EventWriter<ObjectFinderEvent>,
+    mut event: MessageWriter<ObjectFinderEvent>,
     mut dragging: ResMut<Dragging>,
-    mut selection_event: EventWriter<SelectionEvent>,
+    mut selection_event: MessageWriter<SelectionEvent>,
 ) {
     if mouse_button_input.just_pressed(MouseButton::Left) {
-        let (camera, camera_transform) = q_camera.single();
-        let window = windows.single();
+        let (camera, camera_transform) = q_camera.single().unwrap();
+        let window = windows.single().unwrap();
         let mut position = None;
         let wc = window.cursor_position();
         if let Some(wc) = wc {
@@ -95,7 +95,7 @@ pub fn mouse_click_input(
             position = Some(mouse_to_position(camera, camera_transform, window, screen_pos));
         }
         if let Some(position) = position {
-            event.send(ObjectFinderEvent { position });
+            event.write(ObjectFinderEvent { position });
             dragging.dragging = true;
             dragging.start_position = Some(position);
         }
@@ -103,7 +103,7 @@ pub fn mouse_click_input(
     if mouse_button_input.just_released(MouseButton::Left) {
         // Maybe we send an event here? Or we iterate here through all "Highlighted" and mark them "Selected"?
         dragging.dragging = false;
-        selection_event.send(SelectionEvent);
+        selection_event.write(SelectionEvent);
     }
 }
 
@@ -114,15 +114,15 @@ pub fn mouse_drag_system(
     dragging: Res<Dragging>,
     positions: Query<(Entity, &Position, Option<&Highlighted>)>,
     // highlights: Query<(Entity, &Position), With<Highlighted>>,
-    highlightboxes: Query<(Entity, &Parent), With<HighlightBox>>
+    highlightboxes: Query<(Entity, &ChildOf), With<HighlightBox>>
 ) {
     // Yes, this runs all the time.
     // But it's not a problem, because it's a no-op if we're not dragging.
     if !dragging.dragging { return; }
     if dragging.start_position.is_none() { return; }
     let start_position = dragging.start_position.unwrap();
-    let (camera, camera_transform) = q_camera.single();
-    let window = windows.single();
+    let (camera, camera_transform) = q_camera.single().unwrap();
+    let window = windows.single().unwrap();
     let mut end_position = None;
     if let Some(screen_pos) = window.cursor_position() {
         end_position = Some(mouse_to_position(camera, camera_transform, window, screen_pos));
@@ -134,22 +134,21 @@ pub fn mouse_drag_system(
     for (entity, pos, highlighted) in positions.iter() {
         if (start_position.x.min(end_position.x) <= pos.x) && (pos.x <= start_position.x.max(end_position.x) && (start_position.y.min(end_position.y) <= pos.y) && (pos.y <= start_position.y.max(end_position.y))) {
             if highlighted.is_some() { continue; }
-            let highlight_box = commands.spawn(SpriteBundle {
-                sprite: Sprite {
-                    color: Color::rgba(1.0, 1.0, 1.0, 0.2),
+            let highlight_box = commands.spawn((
+                Sprite {
+                    color: Color::srgba(1.0, 1.0, 1.0, 0.2),
                     custom_size: Some(Vec2::new(TILE_SIZE, TILE_SIZE)),
                     ..default()
                 },
-                transform: Transform::from_xyz(0.0, 0.0, pos.z as f32 + 0.1),//pos.x as f32, pos.y as f32, pos.z as f32 + 0.1),
-                ..default()
-            }).insert(HighlightBox).id();
+                Transform::from_xyz(0.0, 0.0, pos.z as f32 + 0.1),//pos.x as f32, pos.y as f32, pos.z as f32 + 0.1),
+            )).insert(HighlightBox).id();
             commands.entity(entity).insert(Highlighted );
             commands.entity(entity).add_child(highlight_box);
         } else {
             if highlighted.is_none() { continue; }
             commands.entity(entity).remove::<Highlighted>();
-            for (highlight_box, parent) in highlightboxes.iter() {
-                if parent.get() == entity {
+            for (highlight_box, child_of) in highlightboxes.iter() {
+                if child_of.parent() == entity {
                     commands.entity(highlight_box).despawn();
                 }
             }
@@ -164,8 +163,8 @@ pub fn mouse_move_system(
     positions: Query<(Entity, &Position, Option<&Brain>, Option<&Food>, Option<&Plant>)>,
     mut object_info: ResMut<SelectedObjectInformation>,
 ) {
-    let (camera, camera_transform) = q_camera.single();
-    let window = windows.single();
+    let (camera, camera_transform) = q_camera.single().unwrap();
+    let window = windows.single().unwrap();
     let mut pos = None;
     if let Some(screen_pos) = window.cursor_position() {
         pos = Some(mouse_to_position(camera, camera_transform, window, screen_pos));
@@ -173,33 +172,39 @@ pub fn mouse_move_system(
     if pos.is_none() { return; }
     let pos = pos.unwrap();
     // Append info for each object to the SelectedObjectInfo.
-    object_info.info = vec![];
+    // Built into a local first, then written through ResMut only when it differs.
+    // Writing unconditionally marks the resource changed every frame, which defeats
+    // the resource_changed run condition on text_system.
+    let mut new_info = vec![];
     for (_e, p, b, f, plant) in positions.iter() {
         if (p.x == pos.x) && (p.y == pos.y) {
             if let Some(f) = f {
-                object_info.info.push(f.hover_note());
+                new_info.push(f.hover_note());
             }
             if let Some(plant) = plant {
-                object_info.info.push(plant.hover_note());
+                new_info.push(plant.hover_note());
             }
             if let Some(brain) = b {
                 if let Some(task) = brain.task {
-                    object_info.info.push(format!("Task: {:?}", task));
+                    new_info.push(format!("Task: {:?}", task));
                 }
                 if let Some(motivation) = brain.motivation {
-                    object_info.info.push(format!("Motivation: {:?}", motivation));
+                    new_info.push(format!("Motivation: {:?}", motivation));
                 }
             }
         }
+    }
+    if object_info.info != new_info {
+        object_info.info = new_info;
     }
 }
 
 pub fn object_finder_system(
     mut commands: Commands,
-    mut event: EventReader<ObjectFinderEvent>,
+    mut event: MessageReader<ObjectFinderEvent>,
     mut people: Query<(Entity, &Position, &mut Brain, Option<&PhysicalBody>, Option<&ClickedOn>)>,
 ) {
-    for event in event.iter() {
+    for event in event.read() {
         for (entity, position, _brain, physical_body, clickedon) in people.iter_mut() {
             if clickedon.is_some() {
                 commands.entity(entity).remove::<ClickedOn>();
@@ -214,7 +219,7 @@ pub fn object_finder_system(
     }
 }
 
-#[derive(Event)]
+#[derive(Message)]
 pub struct ObjectFinderEvent {
     pub position: Position
 }
@@ -235,7 +240,7 @@ fn mouse_to_position(
     let ndc = (screen_pos / window_size) * 2.0 - Vec2::ONE;
 
     // matrix for undoing the projection and camera transform
-    let ndc_to_world = camera_transform.compute_matrix() * camera.projection_matrix().inverse();
+    let ndc_to_world = camera_transform.to_matrix() * camera.clip_from_view().inverse();
 
     // use it to convert ndc to world-space coordinates
     let world_pos = ndc_to_world.project_point3(ndc.extend(-1.0));

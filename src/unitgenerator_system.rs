@@ -15,13 +15,11 @@ pub fn spawn_unit_from_template(
     sprite_sheet: &Res<SpriteSheet>,
     template: &UnitTemplate,
 ) -> Entity {
-    let sprite =  TextureAtlasSprite::new(template.actor_type.sprite_index());
     let entity = commands
-        .spawn(SpriteSheetBundle {
-            sprite,
-            texture_atlas: sprite_sheet.0.clone(),
-            ..default()
-        })
+        .spawn(Sprite::from_atlas_image(
+            sprite_sheet.image.clone(),
+            TextureAtlas { layout: sprite_sheet.layout.clone(), index: template.actor_type.sprite_index() },
+        ))
         .insert(position)
         .insert(position.to_transform_layer(1.0))
         .insert( PhysicalBody {

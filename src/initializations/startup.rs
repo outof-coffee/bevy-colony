@@ -43,13 +43,11 @@ pub fn startup(
     }
 
     let position = Position { x: 30, y: 6, z: 0 };
-    let sprite =  TextureAtlasSprite::new(TileType::Cave.sprite_index());
     commands
-            .spawn(SpriteSheetBundle {
-                sprite,
-                texture_atlas: sprite_sheet.0.clone(),
-                ..default()
-            })
+            .spawn(Sprite::from_atlas_image(
+                sprite_sheet.image.clone(),
+                TextureAtlas { layout: sprite_sheet.layout.clone(), index: TileType::Cave.sprite_index() },
+            ))
             .insert(position)
             .insert(SizeXYZ::cube(1.0))
             .insert(MonsterGenerator { monsters: vec![(UnitTemplate::rat(),1),(UnitTemplate::spider(),5),(UnitTemplate::cyclops(),1)] })
@@ -68,19 +66,19 @@ pub fn startup(
         if taken_positions.contains_key(&position) { continue; }
         taken_positions.insert(position, 1);
         let plant_type = biome.plants[rng.gen_range(0..biome.plants.len())];
-        let sprite =  TextureAtlasSprite::new(plant_type.sprite_index());
-        
+
         let plant = commands
-            .spawn(SpriteSheetBundle {
-                sprite,
-                texture_atlas: sprite_sheet.0.clone(),
-                transform: Transform::from_xyz(
+            .spawn((
+                Sprite::from_atlas_image(
+                    sprite_sheet.image.clone(),
+                    TextureAtlas { layout: sprite_sheet.layout.clone(), index: plant_type.sprite_index() },
+                ),
+                Transform::from_xyz(
                     position.x as f32 * TILE_SIZE,
                     position.y as f32 * TILE_SIZE,
                     position.z as f32 * TILE_SIZE,
                 ),
-                ..Default::default()
-            })
+            ))
             .insert(position)
             .insert(position.to_transform_layer(0.5))
             .insert(Plant { growth, plant_type })
@@ -103,19 +101,19 @@ pub fn startup(
         if taken_positions.contains_key(&position) { continue; }
         taken_positions.insert(position, 1);
         let object_type = biome.objects[rng.gen_range(0..biome.objects.len())];
-        let sprite =  TextureAtlasSprite::new(object_type.sprite_index());
-        
+
         let object = commands
-            .spawn(SpriteSheetBundle {
-                sprite,
-                texture_atlas: sprite_sheet.0.clone(),
-                transform: Transform::from_xyz(
+            .spawn((
+                Sprite::from_atlas_image(
+                    sprite_sheet.image.clone(),
+                    TextureAtlas { layout: sprite_sheet.layout.clone(), index: object_type.sprite_index() },
+                ),
+                Transform::from_xyz(
                     position.x as f32 * TILE_SIZE,
                     position.y as f32 * TILE_SIZE,
                     position.z as f32 * TILE_SIZE,
                 ),
-                ..Default::default()
-            })
+            ))
             .insert(position)
             .insert(position.to_transform_layer(0.5))
             .insert( Object { itemtype: object_type, ..default() } )

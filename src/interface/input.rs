@@ -3,10 +3,10 @@ use crate::prelude::*;
 
 pub fn keyboard_input(
     _commands: Commands,
-    input: Res<Input<KeyCode>>,
+    input: Res<ButtonInput<KeyCode>>,
     mut camera: Query<&mut Transform, With<Camera>>,
     gamestate: ResMut<State<GameState>>,
-    mut nextstate: ResMut<bevy::ecs::schedule::NextState<GameState>>,
+    mut nextstate: ResMut<NextState<GameState>>,
 ) {
     if input.just_pressed(KeyCode::Space) {
         // Pause or Unpause.
@@ -24,13 +24,13 @@ pub fn keyboard_input(
         let move_speed = 16.0;
         //transform.translation.x += 5.0;
         let mut next_position = transform.translation;
-        if input.any_pressed([KeyCode::Up, KeyCode::W]) {//pressed(KeyCode::Up) || input.pressed(KeyCode::W) {
+        if input.any_pressed([KeyCode::ArrowUp, KeyCode::KeyW]) {//pressed(KeyCode::Up) || input.pressed(KeyCode::W) {
             next_position.y += move_speed;
-        } else if input.any_pressed([KeyCode::Down, KeyCode::S]) {
+        } else if input.any_pressed([KeyCode::ArrowDown, KeyCode::KeyS]) {
             next_position.y -= move_speed;
-        } else if input.any_pressed([KeyCode::Left, KeyCode::A]) {
+        } else if input.any_pressed([KeyCode::ArrowLeft, KeyCode::KeyA]) {
             next_position.x -= move_speed;
-        } else if input.any_pressed([KeyCode::Right, KeyCode::D]) {
+        } else if input.any_pressed([KeyCode::ArrowRight, KeyCode::KeyD]) {
             next_position.x += move_speed;
         }
         transform.translation = next_position;
@@ -43,22 +43,24 @@ pub fn keyboard_input(
 
 pub fn scrollwheel_input(
     _commands: Commands,
-    mut scroll_evr: EventReader<MouseWheel>,
+    mut scroll_evr: MessageReader<MouseWheel>,
     //mut camera: Query<&mut Transform, With<Camera>>
-    mut camera: Query<&mut OrthographicProjection, With<Camera>>,
+    mut camera: Query<&mut Projection, With<Camera>>,
 ) {
     for mut projection in camera.iter_mut() {
-        let mut next_zoom = projection.scale;
-        for ev in scroll_evr.iter() {
-            if ev.y > 0.0 {
-                next_zoom += 0.1;
-            } else if ev.y < 0.0 {
-                next_zoom -= 0.1;
+        if let Projection::Orthographic(ref mut projection) = *projection {
+            let mut next_zoom = projection.scale;
+            for ev in scroll_evr.read() {
+                if ev.y > 0.0 {
+                    next_zoom += 0.1;
+                } else if ev.y < 0.0 {
+                    next_zoom -= 0.1;
+                }
             }
+            // Limit next_zoom to between 0.5 and 1.5
+            next_zoom = next_zoom.min(1.5).max(0.5);
+            projection.scale = next_zoom;
         }
-        // Limit next_zoom to between 0.5 and 1.5
-        next_zoom = next_zoom.min(1.5).max(0.5);
-        projection.scale = next_zoom;
     }
     // for mut transform in camera.iter_mut() {
     //     let move_speed = 16.0;

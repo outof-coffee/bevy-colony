@@ -1,15 +1,16 @@
 use crate::prelude::*;
 
+/// Writes the rotating status text into the label `names_system` already attached to each
+/// unit. It no longer despawns or spawns anything: the label is owned by `names_system` and
+/// lives as long as its unit, so this only mutates the `Text2d` it finds.
 pub fn status_display_system (
-    mut commands: Commands,
-    mut query: Query<(Entity, &HasName, &mut PhysicalBody, &Brain, &Children)>,
-    mut q_children: Query<(Entity, &Parent), With<TextName>>,
-    asset_server: Res<AssetServer>
+    mut query: Query<(Entity, &HasName, &mut PhysicalBody, &Brain)>,
+    mut labels: Query<(&ChildOf, &mut Text2d), With<TextName>>,
 ) {
-    for (child, _) in q_children.iter_mut() {
-        commands.entity(child).despawn();
-    }
-    for (entity, has_name, mut physical_body, brain, _children) in query.iter_mut() {
+    // Work out what each unit should say first, then write it into that unit's label.
+    // Two passes because the status text is computed from the parent but written to a child.
+    let mut wanted: HashMap<Entity, String> = HashMap::new();
+    for (entity, has_name, mut physical_body, brain) in query.iter_mut() {
         // Pick the text value to show.
         //let y = commands.entity(entity).log_components();//::<HasName>();
         //let mut text_value = "FIRE".to_string();
@@ -42,26 +43,15 @@ pub fn status_display_system (
         }
         let chosen_text = vec_statuses[physical_body.index].clone();
         physical_body.index += 1;
-        
-        // NOW SHOW THE TEXT
-        let font = asset_server.load("fonts/FiraSans-Medium.ttf");
-        let text_style = TextStyle {
-            font: font.clone(),
-            font_size: 18.0,
-            color: Color::WHITE,
-        };
-        let child = commands.spawn((
-            Text2dBundle {
-                text: Text::from_section(chosen_text, text_style.clone())
-                    .with_alignment(TextAlignment::Center),
-                ..default()
-            },
-            TextName
-        ))
-        .insert(Transform::from_xyz(0.0, 30.0, 100.0))
-        .insert(IsName)
-        .id()
-        ;
-        commands.entity(entity).push_children(&[child]);
+        wanted.insert(entity, chosen_text);
+    }
+
+    // NOW SHOW THE TEXT, by mutating the existing label rather than replacing it.
+    for (child_of, mut text) in labels.iter_mut() {
+        if let Some(chosen_text) = wanted.get(&child_of.parent()) {
+            if text.0 != *chosen_text {
+                text.0 = chosen_text.clone();
+            }
+        }
     }
 }

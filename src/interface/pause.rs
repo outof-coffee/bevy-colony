@@ -4,8 +4,8 @@ pub fn on_pause(
     mut commands: Commands,
 ) {
     // Insert a transparent gray overlay to darken the screen.
-    commands.spawn(NodeBundle {
-        style: Style {
+    commands.spawn((
+        Node {
             position_type: PositionType::Absolute,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
@@ -15,9 +15,8 @@ pub fn on_pause(
             height: Val::Percent(100.0),
             ..Default::default()
         },
-        background_color: Color::rgba(0.75, 0.55, 0.55, 0.35).into(),
-        ..Default::default()
-    })
+        BackgroundColor(Color::srgba(0.75, 0.55, 0.55, 0.35)),
+    ))
     .insert(PauseOverlay);
 }
 

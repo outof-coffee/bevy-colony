@@ -9,24 +9,18 @@ pub fn names_system(
         //if (has_name.with_children)
         //has_name.name = "Bob".to_string();
         let font = asset_server.load("fonts/FiraSans-Medium.ttf");
-        let text_style = TextStyle {
-            font: font.clone(),
-            font_size: 18.0,
-            color: Color::WHITE,
-        };
         let child = commands.spawn((
-            Text2dBundle {
-                text: Text::from_section(has_name.name.clone(), text_style.clone())
-                    .with_alignment(TextAlignment::Center),
-                ..default()
-            },
+            Text2d::new(has_name.name.clone()),
+            TextFont { font: font.clone().into(), font_size: FontSize::Px(18.0), ..default() },
+            TextColor(Color::WHITE),
+            TextLayout::justify(Justify::Center),
             TextName
         ))
         .insert(Transform::from_xyz(0.0, 30.0, 100.0))
         .insert(IsName)
         .id()
         ;
-        commands.entity(entity).push_children(&[child]);
+        commands.entity(entity).add_children(&[child]);
         //commands.entity(entity).remove::<HasName>();
         commands.entity(entity).insert(HasNameShown);
     }

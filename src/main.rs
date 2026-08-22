@@ -47,7 +47,6 @@ use unitgenerator_system::*;
 fn main() {
     //println!("Hello, world!");
     App::new()
-        .insert_resource(Msaa::Off)
         .add_plugins((DefaultPlugins, BiomePlugin, StartupPlugin))
         .add_systems(
             PreStartup, (load_sprites, load_font, load_sfx)
@@ -58,14 +57,14 @@ fn main() {
             state: MenuStates::Home,
         })
         .add_systems(
-            Startup, (generate_map, setup_camera, text_test, set_window_title, set_window_icon, set_window_maximized)
+            Startup, (generate_map, setup_camera, text_test, set_window_title, set_window_maximized)
         )
-        .add_state::<GameState>()
+        .init_state::<GameState>()
         .add_plugins((MainMenusPlugin, ButtonPlugin))
         .add_systems(
             Update,
             movement_random
-            .run_if(bevy::time::common_conditions::on_timer(bevy::utils::Duration::from_secs_f32(0.1)))
+            .run_if(bevy::time::common_conditions::on_timer(std::time::Duration::from_secs_f32(0.1)))
             .run_if(in_state(GameState::InGame))
         )
         .add_plugins(
@@ -74,25 +73,21 @@ fn main() {
         .add_systems(
             Update,
             status_display_system
-            .run_if(bevy::time::common_conditions::on_timer(bevy::utils::Duration::from_secs_f32(0.5)))
+            .run_if(bevy::time::common_conditions::on_timer(std::time::Duration::from_secs_f32(0.5)))
             .run_if(in_state(GameState::InGame))
         )
         .add_systems(Update, (
-            text_system,
+            text_system
+            .run_if(bevy::ecs::schedule::common_conditions::resource_changed::<SelectedObjectInformation>),
             remove_bad_positions,
             namegiving_system,
             names_system,
-            text_update_system,
             movement_toward_attackable,
             keyboard_input,
             scrollwheel_input,
             nest_system,
         ))
-        .add_event::<FoodNotifEvent>()
-        .add_systems(
-            Update,
-            bevy::window::close_on_esc
-        )
+        .add_message::<FoodNotifEvent>()
         .add_systems(
             OnEnter(GameState::Paused), 
             on_pause
@@ -111,10 +106,10 @@ fn main() {
 // }
 
 fn setup_camera(mut commands: Commands) {
-    let mut camera = Camera2dBundle::default();
-    camera.transform.translation.x = TILE_SIZE * 19.0;
-    camera.transform.translation.y = TILE_SIZE * 11.0;
-    commands.spawn(camera);
+    let mut transform = Transform::default();
+    transform.translation.x = TILE_SIZE * 19.0;
+    transform.translation.y = TILE_SIZE * 11.0;
+    commands.spawn((Camera2d, transform, Msaa::Off));
 }
 
 fn remove_bad_positions(

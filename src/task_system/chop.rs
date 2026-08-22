@@ -4,7 +4,7 @@ pub fn task_system_chop(
     mut commands: Commands,
     mut entities_that_might_chop: Query<(Entity, &mut Brain, &Position, Option<&Pathing>, Option<&Targeting>)>,
     mut targets: Query<(Entity, &Position, &Choppable, &mut Plant), With<WorkTarget>>,
-    workmarkers: Query<(Entity, &Parent), With<WorkMarker>>,
+    workmarkers: Query<(Entity, &ChildOf), With<WorkMarker>>,
     sprite_sheet: Res<SpriteSheet>,
 ) {
     let mut already_targeted = crate::set_already_targetted(&entities_that_might_chop);
@@ -59,12 +59,10 @@ fn spawn_logs(
         let mut p = *targetable_position;
         p.x += if (i%2) == 0 { i/2 } else { -i/2 };
         p.y += if (i%2) == 0 { i/2 } else { -i/2 };
-        let sprite =  TextureAtlasSprite::new( pt.sprite_index() );
-        commands.spawn(SpriteSheetBundle {
-            sprite,
-            texture_atlas: sprite_sheet.0.clone(),
-            ..Default::default()
-        })
+        commands.spawn(Sprite::from_atlas_image(
+            sprite_sheet.image.clone(),
+            TextureAtlas { layout: sprite_sheet.layout.clone(), index: pt.sprite_index() },
+        ))
         .insert(Logs )
         .insert(p)
         .insert(p.to_transform_layer(2.0))
